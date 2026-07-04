@@ -1,0 +1,59 @@
+services:
+  postgres:
+    # pgvector extends the official Postgres image with vector search support.
+    # We install it now so it's ready when we add AI semantic search later.
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: notion
+      POSTGRES_PASSWORD: notion
+      POSTGRES_DB: notion
+    ports:
+      # 5433 on the host maps to 5432 inside the container.
+      # Why: a local Postgres is already using 5432 on this machine.
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notion"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  minio:
+    # MinIO is S3-compatible object storage. We use it locally so our storage
+    # adapter works identically in dev and production (just different endpoints).
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: notion
+      MINIO_ROOT_PASSWORD: notion123
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web console (open http://localhost:9001 to browse files)
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:

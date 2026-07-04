@@ -1,0 +1,16 @@
+# Go
+backend/.env
+backend/bin/
+backend/tmp/
+
+# Node
+web/node_modules/
+web/dist/
+
+# Docker volumes (local data, not code)
+.docker/
+
+# OS
+.DS_Store
+
+.env
