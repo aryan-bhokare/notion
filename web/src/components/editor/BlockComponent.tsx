@@ -1,4 +1,5 @@
 import { useRef, useMemo, useState, useEffect, KeyboardEvent } from 'react'
+import { uploadFile } from '../../api/uploads'
 import type { Block } from '../../types'
 
 interface Props {
@@ -13,8 +14,9 @@ interface Props {
   // Called on every keystroke with the block's current text — the Editor uses
   // it to open ("/"), filter ("/head"), and close (slash deleted) the slash menu
   onSlash: (blockId: string, text: string, rect: DOMRect) => void
-  // Called when todo checkbox is toggled
-  onToggleTodo: (blockId: string, checked: boolean) => void
+  // Called for non-text property edits (todo checked, image url, …) —
+  // becomes an update_block_property op like everything else
+  onSetProperty: (blockId: string, property: string, value: unknown) => void
 }
 
 // How long after the user stops typing before we sync text to the server.
@@ -22,13 +24,16 @@ interface Props {
 const TYPING_IDLE_MS = 600
 
 export default function BlockComponent({
-  block, onContentChange, onEnter, onDelete, onSlash, onToggleTodo
+  block, onContentChange, onEnter, onDelete, onSlash, onSetProperty
 }: Props) {
   const ref = useRef<HTMLElement>(null)
   // Toggle blocks fold/unfold locally — collapsed state is per-user UI, not document data.
   const [open, setOpen] = useState(true)
   // Debounce timer for idle-sync while typing.
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Image block: hidden file input + upload-in-flight flag
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
 
   // The contentEditable is UNCONTROLLED while focused: the DOM owns the text and
   // we only read from it. We freeze the initial HTML so re-renders (e.g. after a
@@ -114,7 +119,7 @@ export default function BlockComponent({
       return (
         <div style={styles.listItem}>
           <input type="checkbox" checked={!!block.properties.checked}
-            onChange={e => onToggleTodo(block.id, e.target.checked)} style={{ marginTop: 3 }} />
+            onChange={e => onSetProperty(block.id, 'checked', e.target.checked)} style={{ marginTop: 3 }} />
           <span ref={ref as React.RefObject<HTMLSpanElement>}
             style={{ ...styles.listText, textDecoration: block.properties.checked ? 'line-through' : 'none', color: block.properties.checked ? 'var(--text-faint)' : 'inherit' }}
             {...editable} />
@@ -148,6 +153,43 @@ export default function BlockComponent({
         </div>
       )
 
+    case 'image': {
+      const url = block.properties.url as string | undefined
+      return (
+        <div style={styles.imageWrap}>
+          {url ? (
+            <>
+              <img src={url} style={styles.image} alt="" />
+              {/* × appears on row hover (same CSS pattern as the drag handle) */}
+              <button className="img-delete" style={styles.imageDelete} title="Remove image"
+                onClick={() => onDelete(block.id)}>×</button>
+            </>
+          ) : (
+            <button style={styles.imagePlaceholder} disabled={uploading}
+              onClick={() => fileInput.current?.click()}>
+              {uploading ? 'Uploading…' : '🖼  Add an image'}
+            </button>
+          )}
+          <input ref={fileInput} type="file" accept="image/*" style={{ display: 'none' }}
+            onChange={async e => {
+              const file = e.target.files?.[0]
+              if (!file) return
+              setUploading(true)
+              try {
+                // Presigned flow: the file goes browser → MinIO, then we store
+                // only the URL in the block via a normal property op.
+                const fileURL = await uploadFile(file)
+                onSetProperty(block.id, 'url', fileURL)
+              } catch (err) {
+                console.error('upload failed', err)
+              } finally {
+                setUploading(false)
+              }
+            }} />
+        </div>
+      )
+    }
+
     case 'divider':
       return <hr style={styles.divider} />
 
@@ -171,6 +213,10 @@ const styles: Record<string, React.CSSProperties> = {
   codeText:    { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 14, outline: 'none', display: 'block', minHeight: '1.2em' },
   divider:     { border: 'none', borderTop: '1px solid var(--border)', margin: '0.75rem 0' },
   callout:     { display: 'flex', gap: '0.6rem', alignItems: 'flex-start', background: 'var(--bg-code)', borderRadius: 4, padding: '0.75rem 1rem', margin: '0.3rem 0' },
+  imageWrap:        { position: 'relative', margin: '0.3rem 0' },
+  image:            { maxWidth: '100%', borderRadius: 4, display: 'block' },
+  imageDelete:      { position: 'absolute', top: 8, right: 8, border: 'none', borderRadius: 4, background: 'rgba(0,0,0,0.55)', color: '#fff', cursor: 'pointer', fontSize: 16, lineHeight: 1, padding: '4px 8px' },
+  imagePlaceholder: { width: '100%', padding: '0.9rem 1rem', textAlign: 'left', background: 'var(--bg-code)', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: 14, color: 'var(--text-secondary)' },
   calloutIcon: { fontSize: 16, lineHeight: 1.6, userSelect: 'none' },
   toggleArrow: { background: 'none', border: 'none', padding: '2px 4px', cursor: 'pointer', fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)', userSelect: 'none' },
 }

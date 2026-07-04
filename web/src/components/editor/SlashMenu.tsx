@@ -19,6 +19,7 @@ const MENU_ITEMS: MenuItem[] = [
   { label: 'To-do',       description: 'Checkbox task',          type: 'todo' },
   { label: 'Quote',       description: 'Blockquote',             type: 'quote' },
   { label: 'Code',        description: 'Code block',             type: 'code' },
+  { label: 'Image',       description: 'Upload a picture',       type: 'image' },
   { label: 'Callout',     description: '💡 Highlighted note',    type: 'callout' },
   { label: 'Toggle',      description: 'Collapsible block',      type: 'toggle' },
   { label: 'Divider',     description: 'Horizontal rule',        type: 'divider' },

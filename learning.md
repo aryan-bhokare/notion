@@ -294,6 +294,33 @@ We use `pgx/v5` (the native Postgres driver) instead of Go's standard `database/
 
 ---
 
+### Pre-signed Uploads (Object Storage Adapter)
+```
+Browser                    Go server                     MinIO/S3
+   │  POST /uploads {name}     │                            │
+   │──────────────────────────▶│  sign URL (secret key)     │
+   │◀── {upload_url, file_url} │                            │
+   │  PUT file bytes ──────────────────────────────────────▶│
+   │  (signature checked by MinIO — server never sees bytes)│
+```
+```go
+// The port (domain/storage.go) — consumer-defined interface again:
+type FileStorage interface {
+    PresignUpload(ctx context.Context, key string, expiry time.Duration) (string, error)
+    PublicURL(key string) string
+}
+// The adapter (adapter/storage/minio.go) satisfies it with the MinIO SDK.
+// MinIO speaks the S3 API → the same adapter works on AWS S3 in prod.
+```
+**Why presigned instead of uploading through the server:** the file would cross the
+network twice (browser→Go→MinIO) and occupy a request goroutine for the whole
+transfer. A signed URL costs microseconds and the bytes go direct.
+**Security details:** object key = random UUID + extension (user's filename is
+untrusted input — dropped entirely); extension allow-list (images only); 15-min URL
+expiry; bucket is public-READ only (uploads still need a signature).
+
+---
+
 ### `goose` Migrations
 ```sql
 -- +goose Up          ← required prefix (note the plus sign!)

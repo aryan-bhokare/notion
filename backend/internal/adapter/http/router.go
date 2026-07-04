@@ -17,6 +17,7 @@ func NewRouter(
 	workspaceHandler *handler.WorkspaceHandler,
 	pageHandler      *handler.PageHandler,
 	blockHandler     *handler.BlockHandler,
+	uploadHandler    *handler.UploadHandler,
 	jwtSecret        string,
 ) http.Handler {
 	r := chi.NewRouter()
@@ -61,6 +62,9 @@ func NewRouter(
 
 			// Operations — every block edit goes through this endpoint
 			r.Post("/pages/{pageID}/operations", blockHandler.ApplyOperation)
+
+			// File uploads — returns a presigned URL; bytes bypass this server
+			r.Post("/uploads", uploadHandler.Create)
 		})
 	})
 

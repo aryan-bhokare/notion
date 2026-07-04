@@ -37,7 +37,8 @@ those), names a concrete architecture, and shows you know *why*, not just *what*
 | **Operation pipeline** | `BlockService.ApplyOperation`: validate → route by op type → repo writes block row **and** appends to `block_operations` in one transaction, returning a per-page `seq` |
 | **Block ordering** | Fractional indexing: append = max+1000, insert-between = midpoint. Moving one block updates one row |
 | **Type changes** | `update_block_property{property:"type"}` routes to the `type` column, not the JSONB — keeps the op vocabulary at exactly 4 ops (bug we found & fixed: it used to leak into JSONB and silently not persist) |
-| **Unit tests** | Service layer tested against **fake in-memory repos** (no DB): 12 tests, black-box style (`package service_test`) |
+| **File uploads** | **Pre-signed URLs**: `FileStorage` port → MinIO adapter (S3 API, so prod-S3 compatible). Server signs a 15-min PUT URL; browser uploads direct to storage — bytes never transit the Go server. Random-UUID keys, image-extension allow-list |
+| **Unit tests** | Service layer tested against **fake in-memory repos** (no DB): 14 tests, black-box style (`package service_test`) |
 | **Frontend** | React + TS, hand-built block editor (contentEditable, slash menu with autocomplete, drag-and-drop → `move_block`, debounced text sync), Notion-like UI with CSS-variable theming + dark mode |
 
 **Deliberately deferred** (say this proactively — it shows judgment): character-level
@@ -212,14 +213,23 @@ can validate — no session store.
 **goose migrations** — SQL files with `-- +goose Up/Down` markers, tracked in a
 version table, run idempotently at startup.
 
+**Pre-signed uploads** — `internal/adapter/storage/minio.go` + `service/file.go`.
+One-liner: *"The server signs a short-lived PUT URL; the browser uploads straight to
+object storage. Bytes never transit my API — no double bandwidth, no goroutine held
+open for the transfer. Keys are random UUIDs (the user's filename is untrusted input
+and gets dropped), extensions are allow-listed, and the bucket is public-read but
+signature-gated for writes."* Bonus point: MinIO speaks the S3 API, so the adapter is
+prod-S3 compatible — only config changes.
+
 ### Testing
 
 **Black-box tests** — `package service_test` (not `service`): tests use only the
 exported API, like a real caller.
 **Fakes over mocks** — hand-written in-memory repos satisfying the domain interfaces;
-no mocking framework, no DB. 12 tests cover: register/login happy + sad paths, op
-insert/update/delete, seq monotonicity, unknown op type, page-not-found, and the
-type-change-hits-the-column regression.
+no mocking framework, no DB. 14 tests cover: register/login happy + sad paths, op
+insert/update/delete, seq monotonicity, unknown op type, page-not-found, the
+type-change-hits-the-column regression, and upload-grant key generation + extension
+rejection (against a fake `FileStorage`).
 One-liner: *"I test the service layer against fakes because that's where the logic
 lives; the repo is mostly SQL that integration tests will cover later."*
 

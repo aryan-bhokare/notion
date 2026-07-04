@@ -117,9 +117,10 @@ export default function Editor({ pageId, initialBlocks }: Props) {
     })
   }, [])
 
-  const handleToggleTodo = useCallback((blockId: string, checked: boolean) => {
-    setBlocks(prev => prev.map(b => b.id === blockId ? { ...b, properties: { ...b.properties, checked } } : b))
-    sendOp('update_block_property', { block_id: blockId, property: 'checked', value: checked })
+  // Non-text property edits (todo checked, image url, …) — one generic path
+  const handleSetProperty = useCallback((blockId: string, property: string, value: unknown) => {
+    setBlocks(prev => prev.map(b => b.id === blockId ? { ...b, properties: { ...b.properties, [property]: value } } : b))
+    sendOp('update_block_property', { block_id: blockId, property, value })
   }, [pageId])
 
   // --- drag and drop ---
@@ -217,7 +218,7 @@ export default function Editor({ pageId, initialBlocks }: Props) {
             onEnter={handleEnter}
             onDelete={handleDelete}
             onSlash={handleSlash}
-            onToggleTodo={handleToggleTodo}
+            onSetProperty={handleSetProperty}
           />
         </div>
       ))}

@@ -121,3 +121,12 @@ button {
 .slash-item:hover {
   background: var(--bg-hover) !important;
 }
+
+/* Image delete button only appears when hovering the block */
+.block-row .img-delete {
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.block-row:hover .img-delete {
+  opacity: 1;
+}

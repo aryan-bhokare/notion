@@ -24,8 +24,8 @@
 block editor (paragraph, headings, lists, todo, quote, code, divider), slash menu,
 Enter/Backspace block management. Every edit goes through `POST /api/v1/pages/{id}/operations`.
 
-**Phase 3 remaining:** ProseMirror rich text, image block + MinIO storage adapter,
-nesting (indent/outdent), table/embed blocks.
+**Phase 3 remaining:** ProseMirror rich text, nesting (indent/outdent),
+table/embed blocks. (Image block + MinIO adapter: ✅ done.)
 
 **How to run:** see `README.md` (docker compose up → `go run ./cmd/api` in `backend/` → `npm run dev` in `web/`).
 
@@ -97,4 +97,12 @@ nesting (indent/outdent), table/embed blocks.
   insert a block), Esc closes, deleting the "/" closes. Highlight follows mouse too.
 - Created `GO_INTERVIEW.md` — interview-prep doc: pitch, what-we-built table, every Go
   concept with file references + one-liners, likely Q&A. Complements `learning.md`
-  (concepts); update BOTH when new Go concepts land in code.
+  (concepts); update BOTH when new Go concepts land in code (now a CLAUDE.md rule).
+- **Image block + storage adapter (Phase 3):** `domain.FileStorage` port →
+  `adapter/storage/minio.go` (bucket auto-create + public-READ policy; note: fine for
+  v1, private docs need signed-GET later). `FileService` issues presigned upload
+  grants (uuid key, image extensions only, 15-min expiry); `POST /api/v1/uploads`.
+  Frontend: `api/uploads.ts` (grant → PUT direct to MinIO), image block with upload
+  placeholder / img render / hover-× delete; `onToggleTodo` generalized to
+  `onSetProperty`. Verified e2e via curl: grant → PUT 200 → public GET 200 → .exe 400.
+  Backend tests 14/14; both builds clean.

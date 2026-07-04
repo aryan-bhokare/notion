@@ -79,12 +79,12 @@
 
 **Tasks**
 - [ ] Decide ProseMirror integration (per-block instance vs single surface) — see `EDITOR.md` open question
-- [~] Block components/node rendering for **all core block types** (✅ text, headings, lists, to-do, code, divider, quote, callout, toggle · ⏳ image, table, embed)
+- [~] Block components/node rendering for **all core block types** (✅ text, headings, lists, to-do, code, divider, quote, callout, toggle, image · ⏳ table, embed)
 - [x] **Slash menu** (`/heading`, `/table`, …)
 - [x] **Drag-and-drop** reordering (→ `move_block` op via fractional index)
 - [ ] Nesting (indent/outdent → `parent_id` change)
 - [ ] Rich text via ProseMirror (bold/italic/links/inline code) → `update_block_property` ops
-- [ ] Image block: upload to MinIO/S3 via the storage adapter
+- [x] Image block: upload to MinIO/S3 via the storage adapter (presigned PUT; browser → MinIO directly)
 - [x] Wire every edit to the operations endpoint; load renders the tree
 - [x] Debounce/batch ops sensibly (blur/Enter flush + 600ms idle debounce)
 

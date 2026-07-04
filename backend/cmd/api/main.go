@@ -15,6 +15,7 @@ import (
 	adapterhttp "github.com/aryan/notion/internal/adapter/http"
 	"github.com/aryan/notion/internal/adapter/http/handler"
 	"github.com/aryan/notion/internal/adapter/postgres"
+	"github.com/aryan/notion/internal/adapter/storage"
 	"github.com/aryan/notion/internal/config"
 	"github.com/aryan/notion/internal/service"
 )
@@ -53,6 +54,14 @@ func main() {
 	}
 	slog.Info("migrations up to date")
 
+	// Object storage (MinIO locally, S3 in prod — same S3 API)
+	fileStorage, err := storage.NewMinIOStorage(ctx, cfg.Storage)
+	if err != nil {
+		slog.Error("failed to connect to object storage", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("connected to object storage", "bucket", cfg.Storage.Bucket)
+
 	// --- Manual Dependency Injection ---
 	// Repos
 	userRepo      := postgres.NewUserRepo(pool)
@@ -65,6 +74,7 @@ func main() {
 	workspaceSvc := service.NewWorkspaceService(workspaceRepo)
 	pageSvc      := service.NewPageService(pageRepo)
 	blockSvc     := service.NewBlockService(blockRepo, pageRepo)
+	fileSvc      := service.NewFileService(fileStorage)
 
 	// Handlers
 	healthHandler    := handler.NewHealthHandler()
@@ -72,10 +82,11 @@ func main() {
 	workspaceHandler := handler.NewWorkspaceHandler(workspaceSvc)
 	pageHandler      := handler.NewPageHandler(pageSvc, blockSvc)
 	blockHandler     := handler.NewBlockHandler(blockSvc)
+	uploadHandler    := handler.NewUploadHandler(fileSvc)
 
 	router := adapterhttp.NewRouter(
 		healthHandler, authHandler, workspaceHandler,
-		pageHandler, blockHandler,
+		pageHandler, blockHandler, uploadHandler,
 		cfg.JWT.Secret,
 	)
 
