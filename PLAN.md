@@ -47,11 +47,11 @@
 - [x] Handlers: `POST /api/v1/auth/register`, `/login`, `POST /api/v1/workspaces`, `GET /api/v1/workspaces`
 - [x] DTOs + mappers (keep API shape separate from domain)
 - [x] **Unit tests** for `AuthService` (with a fake repo — no DB) — 5/5 pass
-- [ ] Frontend: register/login forms, store token, create-workspace screen
+- [x] Frontend: register/login forms, store token, create-workspace screen
 
 **New Go concepts:** interfaces as ports, dependency injection in practice, middleware, table-driven tests, `context` value passing.
 
-**Verify:** ✅ `AuthService` unit tests pass (5/5) · ✅ server compiles clean · ⏳ register → login → token works end-to-end (needs frontend)
+**Verify:** ✅ `AuthService` unit tests pass (5/5) · ✅ server compiles clean · ✅ register → login → token works end-to-end (verified via curl 2026-07-04)
 
 ---
 
@@ -66,7 +66,7 @@
 - [x] Page load = `SELECT * FROM blocks WHERE page_id ORDER BY position` (no replay)
 - [x] Handlers: page CRUD + `POST /api/v1/pages/{id}/operations`
 - [x] **Unit tests:** insert, update, delete, seq monotonic, unknown op, page-not-found — 6/6 pass
-- [ ] Minimal frontend to create a page and fire raw operations (no fancy editor yet)
+- [x] Minimal frontend to create a page and fire raw operations (superseded by the Phase 3 editor)
 
 **New Go concepts:** DB transactions, JSONB encode/decode in Go, append-only log pattern, operation routing.
 
@@ -79,14 +79,14 @@
 
 **Tasks**
 - [ ] Decide ProseMirror integration (per-block instance vs single surface) — see `EDITOR.md` open question
-- [ ] Block components/node rendering for **all core block types** (text, headings, lists, to-do, code, image, table, embed, divider, quote, callout, toggle)
-- [ ] **Slash menu** (`/heading`, `/table`, …)
-- [ ] **Drag-and-drop** reordering (→ `move_block` op via fractional index)
+- [~] Block components/node rendering for **all core block types** (✅ text, headings, lists, to-do, code, divider, quote, callout, toggle · ⏳ image, table, embed)
+- [x] **Slash menu** (`/heading`, `/table`, …)
+- [x] **Drag-and-drop** reordering (→ `move_block` op via fractional index)
 - [ ] Nesting (indent/outdent → `parent_id` change)
 - [ ] Rich text via ProseMirror (bold/italic/links/inline code) → `update_block_property` ops
 - [ ] Image block: upload to MinIO/S3 via the storage adapter
-- [ ] Wire every edit to the operations endpoint; load renders the tree
-- [ ] Debounce/batch ops sensibly (don't spam one op per keystroke)
+- [x] Wire every edit to the operations endpoint; load renders the tree
+- [x] Debounce/batch ops sensibly (blur/Enter flush + 600ms idle debounce)
 
 **New Go concepts:** storage adapter interface (S3/MinIO), pre-signed uploads.
 

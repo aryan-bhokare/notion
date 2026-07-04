@@ -58,6 +58,11 @@ type BlockRepository interface {
 	// Write operations — each returns the assigned sequence number for the page.
 	Insert(ctx context.Context, block *Block, actorID uuid.UUID) (seq int64, err error)
 	UpdateProperties(ctx context.Context, blockID uuid.UUID, props map[string]any, actorID uuid.UUID) (seq int64, err error)
+	// UpdateType changes the block's type column. Type is a real column (not a
+	// properties key) so the DB and renderers can rely on it — but on the wire it
+	// still travels as update_block_property{property:"type"} to keep the op
+	// vocabulary at exactly four ops.
+	UpdateType(ctx context.Context, blockID uuid.UUID, newType BlockType, actorID uuid.UUID) (seq int64, err error)
 	Move(ctx context.Context, blockID uuid.UUID, newParentID *uuid.UUID, newPosition float64, actorID uuid.UUID) (seq int64, err error)
 	Delete(ctx context.Context, blockID uuid.UUID, actorID uuid.UUID) (seq int64, err error)
 

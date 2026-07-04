@@ -1,8 +1,19 @@
 # CLAUDE.md
 
-> **Before doing anything in this project: read `HANDOFF.md` first, then `PLAN.md`.**
+> **Before doing anything in this project: read `HANDOFF.md` first, then `CONTEXT.md`, then `PLAN.md`.**
 > `HANDOFF.md` has the guardrails, stack decisions, and working rules.
+> `CONTEXT.md` is the running log — current state, decisions, session history.
 > `PLAN.md` has the phase-by-phase task checklist. Do not skip these.
+>
+> **At the end of every working session:** append a session entry to `CONTEXT.md`,
+> update its "Current state" section, and tick off completed items in `PLAN.md`.
+>
+> **After every change:** update the two learning docs to match the code —
+> `learning.md` (explain any new Go concept/pattern the change introduced) and
+> `GO_INTERVIEW.md` (add the change to the what-we-did table, concept list with file
+> references, or Q&A as appropriate). If a change makes either doc stale (renamed
+> files, replaced patterns, fixed claims), correct it. Pure styling/doc-only changes
+> that add no new concept can skip this — but say so explicitly.
 
 Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
 

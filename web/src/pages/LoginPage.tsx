@@ -46,12 +46,12 @@ export default function LoginPage() {
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  container: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#f7f7f5' },
-  card:      { background: '#fff', borderRadius: 8, padding: '2rem', width: 340, boxShadow: '0 1px 6px rgba(0,0,0,.1)' },
+  container: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--bg-sidebar)' },
+  card:      { background: 'var(--bg)', borderRadius: 8, padding: '2rem', width: 340, boxShadow: 'var(--shadow-menu)' },
   title:     { margin: '0 0 1.5rem', fontSize: 24, fontWeight: 700 },
   form:      { display: 'flex', flexDirection: 'column', gap: '0.75rem' },
-  input:     { padding: '0.6rem 0.8rem', border: '1px solid #e0e0e0', borderRadius: 4, fontSize: 14, outline: 'none' },
-  error:     { color: '#e03e3e', fontSize: 13, margin: 0 },
-  button:    { padding: '0.7rem', background: '#000', color: '#fff', border: 'none', borderRadius: 4, fontSize: 14, cursor: 'pointer', fontWeight: 600 },
-  footer:    { textAlign: 'center', fontSize: 13, marginTop: '1rem', color: '#666' },
+  input:     { padding: '0.6rem 0.8rem', border: '1px solid var(--border)', borderRadius: 4, fontSize: 14, outline: 'none', background: 'var(--bg)', color: 'var(--text)' },
+  error:     { color: 'var(--danger)', fontSize: 13, margin: 0 },
+  button:    { padding: '0.7rem', background: 'var(--accent)', color: '#fff', border: 'none', borderRadius: 4, fontSize: 14, cursor: 'pointer', fontWeight: 600 },
+  footer:    { textAlign: 'center', fontSize: 13, marginTop: '1rem', color: 'var(--text-secondary)' },
 }

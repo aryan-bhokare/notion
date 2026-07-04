@@ -154,6 +154,21 @@ func (s *BlockService) applyUpdateProperty(ctx context.Context, in OperationInpu
 		return nil, fmt.Errorf("invalid block_id: %w", err)
 	}
 
+	// "type" is a real column on blocks, not a properties key — writing it into
+	// the JSONB would render fine locally but silently not persist. Route it to
+	// the column instead. Same op on the wire; different storage target.
+	if p.Property == "type" {
+		newType, ok := p.Value.(string)
+		if !ok || newType == "" {
+			return nil, fmt.Errorf("%w: type value must be a non-empty string", domain.ErrBadRequest)
+		}
+		seq, err := s.blocks.UpdateType(ctx, blockID, domain.BlockType(newType), in.ActorID)
+		if err != nil {
+			return nil, fmt.Errorf("update type: %w", err)
+		}
+		return &OperationResult{Seq: seq}, nil
+	}
+
 	// Fetch current properties and merge — we update only the one key.
 	existing, err := s.blocks.GetByID(ctx, blockID)
 	if err != nil {

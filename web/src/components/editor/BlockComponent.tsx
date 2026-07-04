@@ -1,5 +1,5 @@
-import { useRef, KeyboardEvent, useState } from 'react'
-import type { Block, BlockType } from '../../types'
+import { useRef, useMemo, useState, useEffect, KeyboardEvent } from 'react'
+import type { Block } from '../../types'
 
 interface Props {
   block: Block
@@ -10,30 +10,51 @@ interface Props {
   onEnter: (afterBlockId: string) => void
   // Called when user presses Backspace on empty block
   onDelete: (blockId: string) => void
-  // Called when user types "/" at start — triggers slash menu
-  onSlash: (blockId: string, rect: DOMRect) => void
+  // Called on every keystroke with the block's current text — the Editor uses
+  // it to open ("/"), filter ("/head"), and close (slash deleted) the slash menu
+  onSlash: (blockId: string, text: string, rect: DOMRect) => void
   // Called when todo checkbox is toggled
   onToggleTodo: (blockId: string, checked: boolean) => void
 }
 
+// How long after the user stops typing before we sync text to the server.
+// Blur and Enter still flush immediately — this only covers long typing sessions.
+const TYPING_IDLE_MS = 600
+
 export default function BlockComponent({
   block, onContentChange, onEnter, onDelete, onSlash, onToggleTodo
 }: Props) {
-  // Track slash-typing state locally — we don't need this in global state
   const ref = useRef<HTMLElement>(null)
-  const [localText, setLocalText] = useState(block.properties.text ?? '')
+  // Toggle blocks fold/unfold locally — collapsed state is per-user UI, not document data.
+  const [open, setOpen] = useState(true)
+  // Debounce timer for idle-sync while typing.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // The contentEditable is UNCONTROLLED while focused: the DOM owns the text and
+  // we only read from it. We freeze the initial HTML so re-renders (e.g. after a
+  // debounced sync updates parent state) never rewrite innerHTML under the cursor.
+  // Recompute only on type change — that remounts the element anyway (new tag).
+  const initialHtml = useMemo(() => String(block.properties.text ?? ''), [block.type])
+
+  // Clear any pending debounce on unmount so we don't call into a dead ref.
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+
+  function flush() {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null }
+    onContentChange(block.id, ref.current?.textContent ?? '')
+  }
 
   function handleKeyDown(e: KeyboardEvent<HTMLElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      // Flush current text before creating the next block
-      onContentChange(block.id, ref.current?.textContent ?? '')
+      flush() // persist current text before creating the next block
       onEnter(block.id)
     }
     if (e.key === 'Backspace') {
       const text = ref.current?.textContent ?? ''
       if (text === '') {
         e.preventDefault()
+        if (timer.current) { clearTimeout(timer.current); timer.current = null }
         onDelete(block.id)
       }
     }
@@ -41,53 +62,51 @@ export default function BlockComponent({
 
   function handleInput() {
     const text = ref.current?.textContent ?? ''
-    setLocalText(text)
-    // Detect "/" as the first character → show slash menu
-    if (text === '/') {
-      const rect = ref.current!.getBoundingClientRect()
-      onSlash(block.id, rect)
-    }
+    onSlash(block.id, text, ref.current!.getBoundingClientRect())
+    // Idle-debounced sync: without this, text typed for minutes without
+    // blurring would never reach the server.
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(flush, TYPING_IDLE_MS)
   }
 
   function handleBlur() {
-    onContentChange(block.id, ref.current?.textContent ?? '')
+    flush()
+  }
+
+  // Shared editable-element props — every text-bearing block uses these.
+  const editable = {
+    contentEditable: true,
+    suppressContentEditableWarning: true,
+    onKeyDown: handleKeyDown,
+    onInput: handleInput,
+    onBlur: handleBlur,
+    dangerouslySetInnerHTML: { __html: initialHtml },
   }
 
   // Render the block as the appropriate HTML element based on its type.
-  // All editable blocks use contentEditable for inline editing.
   switch (block.type) {
     case 'heading_1':
-      return <h1 ref={ref as React.RefObject<HTMLHeadingElement>} contentEditable suppressContentEditableWarning
-        style={styles.h1} onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-        dangerouslySetInnerHTML={{ __html: localText }} />
+      return <h1 ref={ref as React.RefObject<HTMLHeadingElement>} style={styles.h1} {...editable} />
 
     case 'heading_2':
-      return <h2 ref={ref as React.RefObject<HTMLHeadingElement>} contentEditable suppressContentEditableWarning
-        style={styles.h2} onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-        dangerouslySetInnerHTML={{ __html: localText }} />
+      return <h2 ref={ref as React.RefObject<HTMLHeadingElement>} style={styles.h2} {...editable} />
 
     case 'heading_3':
-      return <h3 ref={ref as React.RefObject<HTMLHeadingElement>} contentEditable suppressContentEditableWarning
-        style={styles.h3} onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-        dangerouslySetInnerHTML={{ __html: localText }} />
+      return <h3 ref={ref as React.RefObject<HTMLHeadingElement>} style={styles.h3} {...editable} />
 
     case 'bulleted_list':
       return (
         <div style={styles.listItem}>
           <span style={styles.bullet}>•</span>
-          <span ref={ref as React.RefObject<HTMLSpanElement>} contentEditable suppressContentEditableWarning
-            style={styles.listText} onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-            dangerouslySetInnerHTML={{ __html: localText }} />
+          <span ref={ref as React.RefObject<HTMLSpanElement>} style={styles.listText} {...editable} />
         </div>
       )
 
     case 'numbered_list':
       return (
         <div style={styles.listItem}>
-          <span style={styles.bullet}>{block.properties.number ?? 1}.</span>
-          <span ref={ref as React.RefObject<HTMLSpanElement>} contentEditable suppressContentEditableWarning
-            style={styles.listText} onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-            dangerouslySetInnerHTML={{ __html: localText }} />
+          <span style={styles.bullet}>{String(block.properties.number ?? 1)}.</span>
+          <span ref={ref as React.RefObject<HTMLSpanElement>} style={styles.listText} {...editable} />
         </div>
       )
 
@@ -96,46 +115,62 @@ export default function BlockComponent({
         <div style={styles.listItem}>
           <input type="checkbox" checked={!!block.properties.checked}
             onChange={e => onToggleTodo(block.id, e.target.checked)} style={{ marginTop: 3 }} />
-          <span ref={ref as React.RefObject<HTMLSpanElement>} contentEditable suppressContentEditableWarning
-            style={{ ...styles.listText, textDecoration: block.properties.checked ? 'line-through' : 'none', color: block.properties.checked ? '#aaa' : 'inherit' }}
-            onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-            dangerouslySetInnerHTML={{ __html: localText }} />
+          <span ref={ref as React.RefObject<HTMLSpanElement>}
+            style={{ ...styles.listText, textDecoration: block.properties.checked ? 'line-through' : 'none', color: block.properties.checked ? 'var(--text-faint)' : 'inherit' }}
+            {...editable} />
         </div>
       )
 
     case 'quote':
-      return <blockquote ref={ref as React.RefObject<HTMLQuoteElement>} contentEditable suppressContentEditableWarning
-        style={styles.quote} onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-        dangerouslySetInnerHTML={{ __html: localText }} />
+      return <blockquote ref={ref as React.RefObject<HTMLQuoteElement>} style={styles.quote} {...editable} />
 
     case 'code':
       return <pre style={styles.codePre}>
-        <code ref={ref as React.RefObject<HTMLElement>} contentEditable suppressContentEditableWarning
-          style={styles.codeText} onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-          dangerouslySetInnerHTML={{ __html: localText }} />
+        <code ref={ref as React.RefObject<HTMLElement>} style={styles.codeText} {...editable} />
       </pre>
+
+    case 'callout':
+      return (
+        <div style={styles.callout}>
+          <span style={styles.calloutIcon}>💡</span>
+          <span ref={ref as React.RefObject<HTMLSpanElement>} style={styles.listText} {...editable} />
+        </div>
+      )
+
+    case 'toggle':
+      return (
+        <div style={styles.listItem}>
+          {/* Fold arrow — children render once nesting lands; the state is ready. */}
+          <button onClick={() => setOpen(o => !o)} style={styles.toggleArrow}>
+            {open ? '▾' : '▸'}
+          </button>
+          <span ref={ref as React.RefObject<HTMLSpanElement>} style={styles.listText} {...editable} />
+        </div>
+      )
 
     case 'divider':
       return <hr style={styles.divider} />
 
     default: // paragraph
-      return <p ref={ref as React.RefObject<HTMLParagraphElement>} contentEditable suppressContentEditableWarning
-        style={styles.paragraph} onKeyDown={handleKeyDown} onInput={handleInput} onBlur={handleBlur}
-        dangerouslySetInnerHTML={{ __html: localText }}
-        data-placeholder="Type '/' for commands…" />
+      return <p ref={ref as React.RefObject<HTMLParagraphElement>} style={styles.paragraph}
+        data-placeholder="Type '/' for commands…" {...editable} />
   }
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  h1:        { fontSize: 32, fontWeight: 700, margin: '0.5rem 0', outline: 'none', minHeight: '1.3em' },
-  h2:        { fontSize: 24, fontWeight: 600, margin: '0.4rem 0', outline: 'none', minHeight: '1.3em' },
-  h3:        { fontSize: 18, fontWeight: 600, margin: '0.3rem 0', outline: 'none', minHeight: '1.3em' },
-  paragraph: { fontSize: 16, margin: '0.15rem 0', outline: 'none', minHeight: '1.5em', lineHeight: 1.6 },
-  listItem:  { display: 'flex', gap: '0.5rem', alignItems: 'flex-start', margin: '0.15rem 0' },
-  bullet:    { minWidth: 20, fontSize: 16, lineHeight: 1.6, userSelect: 'none' },
-  listText:  { flex: 1, fontSize: 16, outline: 'none', minHeight: '1.5em', lineHeight: 1.6 },
-  quote:     { borderLeft: '3px solid #aaa', paddingLeft: '1rem', margin: '0.3rem 0', color: '#555', outline: 'none', minHeight: '1.5em', fontStyle: 'italic' },
-  codePre:   { background: '#f5f5f5', borderRadius: 4, padding: '0.75rem 1rem', margin: '0.3rem 0', overflowX: 'auto' },
-  codeText:  { fontFamily: 'monospace', fontSize: 14, outline: 'none', display: 'block', minHeight: '1.2em' },
-  divider:   { border: 'none', borderTop: '1px solid #e0e0e0', margin: '0.75rem 0' },
+  h1:          { fontSize: 32, fontWeight: 700, margin: '0.5rem 0', outline: 'none', minHeight: '1.3em' },
+  h2:          { fontSize: 24, fontWeight: 600, margin: '0.4rem 0', outline: 'none', minHeight: '1.3em' },
+  h3:          { fontSize: 18, fontWeight: 600, margin: '0.3rem 0', outline: 'none', minHeight: '1.3em' },
+  paragraph:   { fontSize: 16, margin: '0.15rem 0', outline: 'none', minHeight: '1.5em', lineHeight: 1.6 },
+  listItem:    { display: 'flex', gap: '0.5rem', alignItems: 'flex-start', margin: '0.15rem 0' },
+  bullet:      { minWidth: 20, fontSize: 16, lineHeight: 1.6, userSelect: 'none' },
+  listText:    { flex: 1, fontSize: 16, outline: 'none', minHeight: '1.5em', lineHeight: 1.6 },
+  // Notion's quote: thick ink-colored bar, same text color as body (no italics)
+  quote:       { borderLeft: '3px solid var(--text)', paddingLeft: '1rem', margin: '0.3rem 0', outline: 'none', minHeight: '1.5em' },
+  codePre:     { background: 'var(--bg-code)', borderRadius: 4, padding: '0.75rem 1rem', margin: '0.3rem 0', overflowX: 'auto', border: '1px solid var(--border)' },
+  codeText:    { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 14, outline: 'none', display: 'block', minHeight: '1.2em' },
+  divider:     { border: 'none', borderTop: '1px solid var(--border)', margin: '0.75rem 0' },
+  callout:     { display: 'flex', gap: '0.6rem', alignItems: 'flex-start', background: 'var(--bg-code)', borderRadius: 4, padding: '0.75rem 1rem', margin: '0.3rem 0' },
+  calloutIcon: { fontSize: 16, lineHeight: 1.6, userSelect: 'none' },
+  toggleArrow: { background: 'none', border: 'none', padding: '2px 4px', cursor: 'pointer', fontSize: 12, lineHeight: 1.6, color: 'var(--text-secondary)', userSelect: 'none' },
 }

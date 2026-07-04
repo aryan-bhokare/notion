@@ -122,6 +122,39 @@ func (r *BlockRepo) UpdateProperties(ctx context.Context, blockID uuid.UUID, pro
 	return seq, tx.Commit(ctx)
 }
 
+func (r *BlockRepo) UpdateType(ctx context.Context, blockID uuid.UUID, newType domain.BlockType, actorID uuid.UUID) (int64, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin tx: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var pageID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		UPDATE blocks SET type = $1, updated_at = NOW()
+		WHERE id = $2 RETURNING page_id
+	`, string(newType), blockID).Scan(&pageID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, domain.ErrNotFound
+		}
+		return 0, fmt.Errorf("update type: %w", err)
+	}
+
+	seq, err := nextSeq(ctx, tx, pageID)
+	if err != nil {
+		return 0, err
+	}
+	// Logged as update_block_property so the op log keeps one uniform vocabulary.
+	if err := appendOp(ctx, tx, pageID, seq, domain.OpUpdateBlockProperty, map[string]any{
+		"block_id": blockID, "property": "type", "value": newType,
+	}, actorID); err != nil {
+		return 0, fmt.Errorf("append op: %w", err)
+	}
+
+	return seq, tx.Commit(ctx)
+}
+
 func (r *BlockRepo) Move(ctx context.Context, blockID uuid.UUID, newParentID *uuid.UUID, newPosition float64, actorID uuid.UUID) (int64, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

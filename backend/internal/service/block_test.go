@@ -52,6 +52,19 @@ func (r *fakeBlockRepo) UpdateProperties(_ context.Context, id uuid.UUID, props 
 	return seq, nil
 }
 
+func (r *fakeBlockRepo) UpdateType(_ context.Context, id uuid.UUID, newType domain.BlockType, actorID uuid.UUID) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, ok := r.blocks[id]
+	if !ok {
+		return 0, domain.ErrNotFound
+	}
+	b.Type = newType
+	seq := r.nextSeq()
+	r.ops = append(r.ops, &domain.BlockOperation{PageID: b.PageID, Seq: seq, OpType: domain.OpUpdateBlockProperty, ActorID: actorID})
+	return seq, nil
+}
+
 func (r *fakeBlockRepo) Move(_ context.Context, id uuid.UUID, parentID *uuid.UUID, pos float64, actorID uuid.UUID) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -246,6 +259,42 @@ func TestApplyOperation_UpdateProperty(t *testing.T) {
 	b, _ := repo.GetByID(context.Background(), blockID)
 	if b.Properties["title"] != "new" {
 		t.Errorf("expected title 'new', got %v", b.Properties["title"])
+	}
+}
+
+// Changing a block's type goes through update_block_property{property:"type"} but
+// must land on the type column — not in properties JSONB (the bug this guards against).
+func TestApplyOperation_UpdateType(t *testing.T) {
+	svc, repo, pageID := newBlockSvc()
+	blockID := uuid.New()
+	actorID := uuid.New()
+
+	_, _ = svc.ApplyOperation(context.Background(), service.OperationInput{
+		PageID:  pageID,
+		OpType:  domain.OpInsertBlock,
+		ActorID: actorID,
+		Payload: mustJSON(map[string]any{"block_id": blockID.String(), "type": "paragraph"}),
+	})
+
+	res, err := svc.ApplyOperation(context.Background(), service.OperationInput{
+		PageID:  pageID,
+		OpType:  domain.OpUpdateBlockProperty,
+		ActorID: actorID,
+		Payload: mustJSON(map[string]any{"block_id": blockID.String(), "property": "type", "value": "heading_1"}),
+	})
+	if err != nil {
+		t.Fatalf("type change failed: %v", err)
+	}
+	if res.Seq != 2 {
+		t.Errorf("expected seq 2, got %d", res.Seq)
+	}
+
+	b, _ := repo.GetByID(context.Background(), blockID)
+	if b.Type != domain.BlockTypeHeading1 {
+		t.Errorf("expected type heading_1, got %q", b.Type)
+	}
+	if _, leaked := b.Properties["type"]; leaked {
+		t.Error("type must not leak into properties JSONB")
 	}
 }
 
